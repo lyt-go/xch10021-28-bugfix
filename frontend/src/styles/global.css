@@ -201,6 +201,37 @@ h2 {
   outline: 3px solid #ab6e29;
   outline-offset: 3px;
 }
+/* 登记回执与评审详情 */
+.receipt-text {
+  color: #175849;
+  background: #e6ede7;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  max-width: 70%;
+}
+.review-modal {
+  width: min(960px, 100%);
+}
+.review-block {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #fafbfc;
+}
+.review-block h4 {
+  margin: 0 0 8px;
+}
+.review-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.review-diff {
+  color: #ab6e29;
+}
 @media (max-width: 720px) {
   .app-shell {
     display: block;

@@ -63,6 +63,22 @@ class Store:
         with closing(self.connect()) as db:
             return self.read(db, module)
 
+    def persist(self, module, records):
+        """在当前事务内把另一个模块的改动一并写回（跨模块联动用）。
+
+        模块可能尚未在 modules 表中建行（如运行期才出现的拒收台账），
+        因此用 upsert，而不是只 UPDATE。
+        """
+        active = self.active.get()
+        if active is None:
+            raise RuntimeError("persist 必须在 store.edit 事务内调用")
+        db, _current, _records = active
+        db.execute(
+            "INSERT INTO modules(name, records) VALUES(?, ?) "
+            "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+            (module, json.dumps(records, ensure_ascii=False)),
+        )
+
     def find(self, module, entry_id):
         return next((row for row in self.rows(module) if row["id"] == entry_id), None)
 

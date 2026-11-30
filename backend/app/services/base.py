@@ -6,6 +6,19 @@ from typing import Any
 from app.store import store
 
 
+def is_blank(value: Any) -> bool:
+    """判断字段是否未填报。
+
+    数值 0（以及能解析为 0 的文本）是有效实测值，只有 None 和纯空白字符串
+    才算缺少；不能再用布尔真假判断，否则零浓度会被当成缺测。
+    """
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    return False
+
+
 class BaseModuleService:
     MODULE = ""
     ENTITY = ""
@@ -49,26 +62,40 @@ class BaseModuleService:
             return self._create_entry(values)
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
-        missing = [
-            field for field in self.REQUIRED_FIELDS
-            if not str(values.get(field) or "").strip()
-        ]
-        if missing:
-            return None, missing
+        errors = self.validate_values(values)
+        if errors:
+            return None, errors
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
+        self.finalize_entry(entry, values, rows)
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+    def validate_values(self, values: dict[str, Any]) -> list[str]:
+        """默认必填校验：仅空白（None/纯空格）判缺，零值是合法填报。"""
+        return [
+            f"缺少必填字段：{field}"
+            for field in self.REQUIRED_FIELDS
+            if is_blank(values.get(field))
+        ]
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def finalize_entry(
+        self,
+        entry: dict[str, Any],
+        values: dict[str, Any],
+        rows: list[dict[str, Any]],
+    ) -> None:
+        """登记落库前的领域钩子，默认不做额外处理。"""
+
+    def run_action(self, entry_id: int, action: str, remark: str | None = None) -> tuple[dict[str, Any] | None, str]:
+        with store.edit(self.MODULE):
+            return self._run_action(entry_id, action, remark)
+
+    def _run_action(self, entry_id: int, action: str, remark: str | None = None) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -78,7 +105,7 @@ class BaseModuleService:
         hold = self.ACTION_HOLD
         if hold and action == hold['action']:
             field = hold['match_field']
-            if not entry.get(field):
+            if is_blank(entry.get(field)):
                 return None, f"缺少{field}，无法核验"
             if any(row.get(field) == entry[field] and row['status'] == hold['source_status']
                    for row in store.rows(hold['source'])):
